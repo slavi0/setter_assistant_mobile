@@ -11,8 +11,7 @@ class OverlayUI extends StatefulWidget {
 
 class _OverlayUIState extends State<OverlayUI> {
   int _counter = 0;
-  int _currentRow = 0;
-  String _statusMsg = 'Letter Box Active';
+  bool _isWaiting = false;
 
   final Color _bg = const Color(0xFF1e1e2e);
   final Color _blue = const Color(0xFF89b4fa);
@@ -30,11 +29,12 @@ class _OverlayUIState extends State<OverlayUI> {
   void _initListener() {
     FlutterOverlayWindow.overlayListener.listen((data) {
       if (data is Map) {
-        setState(() {
-          _counter = data['counter'] ?? _counter;
-          _currentRow = data['currentRow'] ?? _currentRow;
-          _statusMsg = data['statusMsg'] ?? _statusMsg;
-        });
+        if (mounted) {
+          setState(() {
+            _counter = data['counter'] ?? _counter;
+            _isWaiting = data['isWaiting'] ?? false;
+          });
+        }
       }
     });
   }
@@ -45,34 +45,38 @@ class _OverlayUIState extends State<OverlayUI> {
     
     if (action == 'PLUS') {
       await prefs.setBool('plus_pending', true);
-      setState(() => _statusMsg = 'Plus requested...');
     } else if (action == 'NEXT') {
       await prefs.setBool('next_pending', true);
-      setState(() => _statusMsg = 'Processing next...');
     } else if (action == 'PREV') {
       await prefs.setBool('prev_pending', true);
-      setState(() => _statusMsg = 'Processing prev...');
     }
   }
 
   Widget _buildBtn(String symbol, Color color, String action) {
+    final bool isDisabled = _isWaiting && (action == 'NEXT' || action == 'PREV');
+    final Color activeColor = isDisabled ? Colors.grey.shade700 : color;
+
     return Expanded(
-      child: GestureDetector(
-        onTap: () => _sendAction(action),
-        child: Container(
-          margin: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 4))],
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(12.0),
-            child: FittedBox(
-              fit: BoxFit.contain,
-              child: Text(
-                symbol,
-                style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.black),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
+        child: Material(
+          color: activeColor,
+          borderRadius: BorderRadius.circular(16),
+          elevation: isDisabled ? 0 : 2,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: isDisabled ? null : () => _sendAction(action),
+            splashColor: Colors.black.withOpacity(0.2),
+            highlightColor: Colors.black.withOpacity(0.1),
+            child: Container(
+              padding: const EdgeInsets.all(12.0),
+              alignment: Alignment.center,
+              child: FittedBox(
+                fit: BoxFit.contain,
+                child: Text(
+                  symbol,
+                  style: const TextStyle(fontWeight: FontWeight.w900, color: Colors.black),
+                ),
               ),
             ),
           ),
@@ -88,33 +92,22 @@ class _OverlayUIState extends State<OverlayUI> {
       child: Container(
         width: double.infinity,
         height: double.infinity,
-        decoration: BoxDecoration(
-          color: _bg,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: _dark, width: 4),
-        ),
+        decoration: BoxDecoration(color: _bg, borderRadius: BorderRadius.circular(24), border: Border.all(color: _dark, width: 4)),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // BOX 1: Counter
             Container(
               height: 40,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                border: Border(bottom: BorderSide(color: _dark, width: 2)),
-              ),
+              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: _dark, width: 2))),
               child: Center(
                 child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Counter: $_counter',
-                    style: TextStyle(color: _text, fontWeight: FontWeight.bold, fontSize: 24),
-                  ),
+                  child: Text('Counter: $_counter', style: TextStyle(color: _text, fontWeight: FontWeight.bold, fontSize: 24)),
                 ),
               ),
             ),
-            // BOX 2: Buttons
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),

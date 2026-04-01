@@ -105,20 +105,23 @@ class SheetsService {
 
   static Future<List<LinkResult>> fetchLinks(
       String spreadsheetId, String? sheetTitle, int startRow, String? targetCol,
-      {int count = 5}) async {
+      {int count = 50}) async {
     final api = await _getApi();
     if (api == null) return [];
 
     List<LinkResult> results = [];
     int cursor = startRow;
     final prefix = _formatPrefix(sheetTitle ?? "");
+    
+    // Only ask Google for the next 500 rows to drastically reduce JSON size and network latency.
+    int endRow = cursor + 500;
 
     String range1 = (targetCol != null && targetCol.isNotEmpty)
-        ? '$prefix$targetCol:$targetCol'
-        : '${prefix}A:Z';
+        ? '$prefix$targetCol$cursor:$targetCol$endRow'.replaceAll(' ', '')
+        : '${prefix}A$cursor:Z$endRow';
         
-    String range2 = prefix.isNotEmpty ? prefix.substring(0, prefix.length - 1) : 'A:Z';
-    String range3 = (targetCol != null && targetCol.isNotEmpty) ? '$targetCol 1:$targetCol 5000'.replaceAll(' ', '') : 'A1:Z5000';
+    String range2 = prefix.isNotEmpty ? prefix.substring(0, prefix.length - 1) : 'A$cursor:Z$endRow';
+    String range3 = (targetCol != null && targetCol.isNotEmpty) ? '$targetCol$cursor:$targetCol$endRow'.replaceAll(' ', '') : 'A$cursor:Z$endRow';
 
     List<String> rangesToTry = [range1, range2, range3];
     dynamic response;
@@ -139,10 +142,9 @@ class SheetsService {
     }
 
     final rows = response?.values ?? [];
-    for (int i = cursor - 1; i < rows.length; i++) {
-        if (i < 0) continue;
+    for (int i = 0; i < rows.length; i++) {
         final rowData = rows[i] as List<dynamic>;
-        final actualRow = i + 1;
+        final actualRow = cursor + i;
         String? link;
 
         String? extractUrl(dynamic raw, {bool strict = true}) {
@@ -281,6 +283,27 @@ class SheetsService {
     }
     
     return null;
+  }
+
+  static Future<void> markRowsDone(String spreadsheetId, String? sheetTitle, int sheetId, List<int> rows) async {
+    if (rows.isEmpty) return;
+    try {
+      final api = await _getApi();
+      if (api == null) return;
+      
+      final color = sheets.Color()..red = 1.0..green = 0.8..blue = 0.8;
+      
+      final requests = rows.map((row) => sheets.Request(
+        repeatCell: sheets.RepeatCellRequest(
+          range: sheets.GridRange(sheetId: sheetId, startRowIndex: row - 1, endRowIndex: row),
+          cell: sheets.CellData(userEnteredFormat: sheets.CellFormat(backgroundColor: color)),
+          fields: 'userEnteredFormat.backgroundColor',
+        )
+      )).toList();
+
+      final batchUpdate = sheets.BatchUpdateSpreadsheetRequest(requests: requests);
+      await api.spreadsheets.batchUpdate(batchUpdate, spreadsheetId);
+    } catch (_) {}
   }
 
   static Future<void> markRowDone(String spreadsheetId, String? sheetTitle, int sheetId, int row) async {
