@@ -34,10 +34,22 @@ class SheetsService {
       await GoogleSignIn.instance.authenticate();
       if (_currentAccount != null) {
         await _currentAccount!.authorizationClient.authorizeScopes([_sheetsScope]);
+      } else {
+        return 'Login was cancelled or failed to retrieve account.';
       }
       return null;
     } catch (e) {
-      return e.toString();
+      final errorStr = e.toString();
+      if (errorStr.contains('sign_in_failed') || errorStr.contains('ApiException: 10')) {
+        return 'Configuration Error: App SHA-1 fingerprint is missing in Google Cloud/Firebase (Code 10).';
+      }
+      if (errorStr.contains('network_error') || errorStr.contains('ApiException: 7')) {
+        return 'Network Error: Please check your internet connection.';
+      }
+      if (errorStr.contains('sign_in_canceled')) {
+        return 'Login cancelled by user.';
+      }
+      return 'Login Error: $errorStr';
     }
   }
 
